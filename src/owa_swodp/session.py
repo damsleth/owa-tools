@@ -27,7 +27,14 @@ INSTANCE_HOSTS = {
     "prod": "swodp.service-now.com",
     "uat": "swodpuat.service-now.com",
 }
+# Same order as owa-piggy's capture.find_edge: Edge Dev first. Prod runs in
+# owa-piggy's sidecar, and a sidecar must always be opened by the channel
+# that signed it in: Entra refuses the other channel's session (AADSTS50058)
+# and the SSO into ServiceNow never completes.
+# ponytail: owa-piggy's hand-set profiles.conf OWA_EDGE_PATH is not read
+# here, only the env var; read `profiles --json` if that override gets used.
 _EDGE_CANDIDATES = (
+    "/Applications/Microsoft Edge Dev.app/Contents/MacOS/Microsoft Edge Dev",
     "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
     "/usr/bin/microsoft-edge",
     "/usr/bin/microsoft-edge-stable",
@@ -115,6 +122,9 @@ def validate_instance(instance: str) -> str:
 
 
 def find_edge():
+    override = os.environ.get("OWA_EDGE_PATH", "").strip()
+    if override:
+        return override if os.access(override, os.X_OK) else None
     for path in _EDGE_CANDIDATES:
         if os.path.isfile(path) and os.access(path, os.X_OK):
             return path
@@ -150,6 +160,36 @@ def launch_edge(edge_dir, port, *, headless, url):
         args += ["--window-position=100,100", "--window-size=900,750"]
     args.append(url)
     return subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def pin_session_cookies(cdp, days=14):
+    """Give every session cookie in the profile an expiry before Edge stops.
+
+    Edge Dev records a SIGTERMed browser as a clean "SessionEnded" exit, and
+    Chromium drops every cookie without an expiry at the next launch after a
+    clean exit. ServiceNow's JSESSIONID and Entra's ESTSAUTH are both such
+    cookies, so `setup` signed in and the very next `status` started signed
+    out. Re-setting the same cookie with `expires` makes Chromium keep it;
+    the servers' own session lifetimes still apply. Mirrors owa-piggy's
+    capture._pin_session_cookies on the same sidecar. Best effort.
+    """
+    try:
+        for c in cdp.call("Network.getAllCookies").get("cookies", []):
+            if not c.get("session"):
+                continue
+            cookie = {k: c[k] for k in ("name", "value", "path", "secure", "httpOnly") if k in c}
+            if c.get("sameSite"):
+                cookie["sameSite"] = c["sameSite"]
+            domain = c.get("domain", "")
+            if domain.startswith("."):
+                cookie["domain"] = domain
+            else:
+                # Host-only cookie: setting it by URL keeps it host-only.
+                cookie["url"] = f"https://{domain}{c.get('path', '/')}"
+            cookie["expires"] = time.time() + days * 86400
+            cdp.call("Network.setCookie", cookie)
+    except (CdpError, ConnectionError, OSError, TimeoutError):
+        pass
 
 
 def _terminate(process):
@@ -256,5 +296,6 @@ def _capture_locked(instance, directory, *, visible, timeout, logger):
         raise InternalError(f"could not capture SWODP session: {exc}", cause=exc) from exc
     finally:
         if cdp is not None:
+            pin_session_cookies(cdp)
             cdp.close()
         _terminate(process)

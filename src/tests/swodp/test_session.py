@@ -79,9 +79,14 @@ def test_capture_times_out_without_identity(tmp_path, monkeypatch):
 
 
 def test_find_edge_and_launch_arguments(tmp_path, monkeypatch):
-    monkeypatch.setattr(session.os.path, "isfile", lambda path: path == session._EDGE_CANDIDATES[0])
+    monkeypatch.delenv("OWA_EDGE_PATH", raising=False)
+    monkeypatch.setattr(session.os.path, "isfile", lambda path: True)
     monkeypatch.setattr(session.os, "access", lambda *a: True)
-    assert session.find_edge() == session._EDGE_CANDIDATES[0]
+    # Edge Dev wins, as in owa-piggy, whose sidecar prod shares.
+    assert session.find_edge().endswith("Microsoft Edge Dev")
+    monkeypatch.setenv("OWA_EDGE_PATH", "/opt/edge")
+    assert session.find_edge() == "/opt/edge"
+    monkeypatch.delenv("OWA_EDGE_PATH")
 
     seen = {}
     monkeypatch.setattr(
@@ -168,3 +173,29 @@ def test_sidecar_lock_is_the_brokers_flock(tmp_path):
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         finally:
             os.close(fd)
+
+
+def test_pin_session_cookies_gives_only_session_cookies_an_expiry():
+    """setup's sign-in lives in session cookies (JSESSIONID, ESTSAUTH) that
+    Edge Dev drops at the next launch unless they carry an expiry."""
+
+    class Cdp:
+        def __init__(self):
+            self.set = []
+
+        def call(self, method, params=None):
+            if method == "Network.getAllCookies":
+                return {"cookies": [
+                    {"name": "JSESSIONID", "value": "x", "domain": "swodp.example.com", "path": "/", "session": True},
+                    {"name": "ESTSAUTH", "value": "y", "domain": ".login.example.com", "path": "/", "session": True},
+                    {"name": "kept", "value": "z", "domain": "a.example.com", "path": "/", "session": False},
+                ]}
+            self.set.append(params)
+            return {"success": True}
+
+    cdp = Cdp()
+    session.pin_session_cookies(cdp)
+    assert [c["name"] for c in cdp.set] == ["JSESSIONID", "ESTSAUTH"]
+    assert cdp.set[0]["url"] == "https://swodp.example.com/" and "domain" not in cdp.set[0]
+    assert cdp.set[1]["domain"] == ".login.example.com"
+    assert all(c["expires"] > 0 for c in cdp.set)
