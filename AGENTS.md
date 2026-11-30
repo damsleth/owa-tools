@@ -5,10 +5,10 @@ read the nearest local `AGENTS.md` for the files you are editing.
 
 ## Suite Purpose
 
-`owa-tools` is a CLI-only suite distribution with nineteen consumer scripts plus
+`owa-tools` is a CLI-only suite distribution with eighteen consumer scripts plus
 the `owa` umbrella:
 `owa`, `owa-cal`, `owa-mail`, `owa-graph`, `owa-doctor`, `owa-people`,
-`owa-sched`, `owa-places`, `owa-drive`, `owa-todo`, `owa-planner`,
+`owa-sched`, `owa-drive`, `owa-todo`, `owa-planner`,
 `owa-sites`, `owa-teams`, `owa-vids`, `owa-ado`, `owa-swodp`, `owa-halo`,
 `owa-kova`, `owa-gmail`, and `owa-gdrive`.
 `owa-piggy` is a separate auth broker repository.
@@ -133,7 +133,6 @@ Actual signatures (verified against source):
 | `src/owa_doctor/AGENTS.md` | changing health checks |
 | `src/owa_people/AGENTS.md` | changing people, contacts, or directory behavior |
 | `src/owa_sched/AGENTS.md` | changing scheduling or availability behavior |
-| `src/owa_places/AGENTS.md` | changing room or meeting-location lookup behavior |
 | `src/owa_drive/AGENTS.md` | changing OneDrive behavior or binary transfers |
 | `src/owa_todo/AGENTS.md` | changing Microsoft To Do task behavior |
 | `src/owa_planner/AGENTS.md` | changing Microsoft Planner behavior |

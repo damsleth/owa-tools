@@ -38,8 +38,8 @@ asks whether to add owa-tui, and puts them on PATH:
 curl -fsSL https://owa-piggy.dv.ms/install.sh | bash
 ```
 
-Either path lands twenty binaries on your PATH (`owa`, `owa-cal`, `owa-mail`,
-`owa-graph`, `owa-doctor`, `owa-people`, `owa-sched`, `owa-places`, `owa-drive`, `owa-todo`,
+Either path lands nineteen binaries on your PATH (`owa`, `owa-cal`, `owa-mail`,
+`owa-graph`, `owa-doctor`, `owa-people`, `owa-sched`, `owa-drive`, `owa-todo`,
 `owa-planner`, `owa-sites`, `owa-teams`, `owa-vids`, `owa-ado`, `owa-swodp`, `owa-halo`,
 `owa-kova`, `owa-gmail`, `owa-gdrive`) plus the
 `owa-piggy` auth broker.
@@ -78,7 +78,6 @@ passed straight through.
 | `owa-graph` | Microsoft Graph CLI: verb-first plus 14 resource shortcut groups. |
 | `owa-people` | People, directory, and contacts via Graph. |
 | `owa-sched` | Free/busy and slot finding for one or many attendees. |
-| `owa-places` | Best-effort Outlook room/location lookup via SchedulingB2. |
 | `owa-drive` | OneDrive CRUD plus binary up/download. |
 | `owa-doctor` | Health check across the suite, all profiles, all audiences. |
 | `owa-todo` | Microsoft To Do tasks: lists, create, update, complete, delete. |

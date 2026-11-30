@@ -18,8 +18,8 @@ class OwaTools < Formula
   end
 
   test do
-    # All twenty binaries land on PATH and report the same suite version.
-    %w[owa owa-cal owa-mail owa-graph owa-doctor owa-people owa-sched owa-places
+    # All nineteen binaries land on PATH and report the same suite version.
+    %w[owa owa-cal owa-mail owa-graph owa-doctor owa-people owa-sched
        owa-drive owa-todo owa-planner owa-sites owa-teams owa-vids owa-ado
        owa-swodp owa-halo owa-kova owa-gmail owa-gdrive].each do |bin_name|
       assert_match version.to_s, shell_output("#{bin}/#{bin_name} --version")

@@ -8,6 +8,11 @@ per-tool subsections inside that release when useful.
 
 ## Unreleased
 
+### owa-places
+
+- Removed. Its SchedulingB2 request body was never verified, and the
+  endpoint returned no locations on any tenant tried.
+
 ### owa-swodp
 
 - New `serve`: a 127.0.0.1-only daemon that answers the SWODPal app's bridge
