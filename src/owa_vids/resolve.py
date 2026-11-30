@@ -15,6 +15,7 @@ from owa_core.errors import (
 from . import auth as auth_mod
 from . import config as config_mod
 from .http import Http, graph_get
+from .urls import trusted_region, trusted_url
 
 
 class Job:
@@ -46,6 +47,7 @@ def resolve_url(url, config, region_override, debug):
     link" sharing URL (.../:v:/r/...), or the embed page (uniqueId). All
     but the manifest URL need the cached/explicit media region.
     """
+    trusted_url(url)
     low = url.lower()
     if 'videomanifest' in low:
         return resolve_manifest_url(url, config, debug)
@@ -73,12 +75,12 @@ def _share_target(url):
 
 def resolve_manifest_url(manifest_url, config, debug):
     """videomanifest URL: parse region/docid/ctag straight out of the URL."""
+    region = trusted_region(trusted_url(manifest_url))
     q = parse_qs(urlsplit(manifest_url).query, keep_blank_values=True)
-    region = urlsplit(manifest_url).netloc
     docid_raw = unquote((q.get("docid") or q.get("docId") or [""])[0])
     if not docid_raw:
         raise UsageError('manifest URL has no docid param')
-    spo_host = urlsplit(docid_raw).netloc
+    spo_host = trusted_url(docid_raw, sharepoint_only=True)
     ctag = unquote((q.get("cTag") or q.get("ctag") or [""])[0]) or None
     # remember the region for this profile so later runs skip discovery
     if region and config_mod.get_region(config) != region:
@@ -113,8 +115,8 @@ def _fetch_title(job, config, debug):
 
 def resolve_embed_url(embed_url, config, region_override, debug):
     """Embed page URL: GetFileById(uniqueId) -> webUrl -> Graph /shares -> ids+cTag."""
+    spo_host = trusted_url(embed_url, sharepoint_only=True)
     sp = urlsplit(embed_url)
-    spo_host = sp.netloc
     q = parse_qs(sp.query)
     uid = (q.get("uniqueId") or q.get("uniqueid") or [""])[0]
     if not uid:
@@ -143,7 +145,7 @@ def _job_from_shares(target_url, config, region_override, debug):
     auto-discovered from the item's thumbnails (and cached) - so no DevTools
     manifest grab is needed even on the first run.
     """
-    spo_host = urlsplit(target_url).netloc
+    spo_host = trusted_url(target_url, sharepoint_only=True)
     http_client = Http(debug)
     gtok = auth_mod.get_graph_token(config, debug=debug)
     share = "u!" + quote(base64.urlsafe_b64encode(target_url.encode()).decode().rstrip("="))
@@ -156,6 +158,7 @@ def _job_from_shares(target_url, config, region_override, debug):
         raise NotFoundError('could not resolve driveId/itemId from the URL')
     region = (region_override or config_mod.get_region(config)
               or _discover_region(http_client, gtok, drive_id, item_id, config))
+    region = trusted_region(region)
     site = _personal_site(urlsplit(d.get("webUrl") or "").path)
     docid = (f"https://{spo_host}{site}/_api/v2.0/drives/{drive_id}"
              f"/items/{item_id}?version=Published")
@@ -165,7 +168,7 @@ def _job_from_shares(target_url, config, region_override, debug):
 
 # The transform service that streams the media; its host is the geo-specific
 # media region we need. Item thumbnails are served from that same host.
-_MEDIAP_RE = re.compile(r'https://([a-z0-9-]+-mediap\.svc\.ms)')
+_MEDIAP_RE = re.compile(r'https://([a-z0-9-]+-mediap\.svc\.ms)(?=[/\"?])')
 
 
 def _discover_region(http_client, gtok, drive_id, item_id, config):
@@ -185,6 +188,7 @@ def _discover_region(http_client, gtok, drive_id, item_id, config):
 
 def graph_get_spo(http_client, spo_tok, spo_host, site, uid):
     """SPO REST GetFileById on the personal site, odata=nometadata."""
+    trusted_url(f"https://{spo_host}", sharepoint_only=True)
     sel = quote("Name,UniqueId,ServerRelativeUrl,Length")
     url = f"https://{spo_host}{site}/_api/web/GetFileById(guid'{uid}')?$select={sel}"
     status, data = http_client.get(url, {"Authorization": "Bearer " + spo_tok,

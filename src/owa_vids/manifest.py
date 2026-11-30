@@ -13,9 +13,12 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 from owa_core.errors import AuthExpiredError, InternalError, NetworkError, UsageError
 
 from . import auth as auth_mod
+from .urls import trusted_region, trusted_url
 
 
 def build_manifest_url(job, token):
+    trusted_region(job.region)
+    trusted_url(job.docid, sharepoint_only=True)
     qs = urlencode({
         "provider": "spo",
         "docId": job.docid,
@@ -135,6 +138,7 @@ def _intattr(blk, name):
 
 
 def _with_token(url, token):
+    trusted_url(url)
     sp = urlsplit(url)
     q = [(k, v) for k, v in parse_qsl(sp.query, keep_blank_values=True) if k != "access_token"]
     q.append(("access_token", token))

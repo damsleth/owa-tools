@@ -1,5 +1,6 @@
 import http.client
 import json
+import re
 import threading
 from datetime import date
 from types import SimpleNamespace
@@ -33,7 +34,11 @@ def running(daemon, tmp_path):
     server.server_close()
 
 
-def call(port, method, path, body=None, headers=None, host=None):
+def call(port, method, path, body=None, headers=None, host=None, authenticate=True):
+    if method == "POST" and authenticate:
+        _, _, html = call(port, "GET", "/")
+        token = re.search(rb'const token = "([^"]+)"', html).group(1).decode()
+        headers = {"X-OWA-Bridge-Token": token, **(headers or {})}
     conn = http.client.HTTPConnection("127.0.0.1", port)
     merged = {"Host": host or f"127.0.0.1:{port}", **(headers or {})}
     conn.putrequest(method, path, skip_host=True)
@@ -210,7 +215,7 @@ def test_content_type_and_body_validation(running):
 
 def test_static_files_and_traversal(running):
     status, headers, body = call(running, "GET", "/")
-    assert status == 200 and body == b"<html>app</html>" and headers["Content-Type"].startswith("text/html")
+    assert status == 200 and body.endswith(b"<html>app</html>") and headers["Content-Type"].startswith("text/html")
     assert headers["X-Frame-Options"] == "DENY"
     assert headers["Content-Security-Policy"] == "frame-ancestors 'none'"
     assert call(running, "GET", "/assets/a.js")[0] == 200
@@ -245,3 +250,15 @@ def test_cli_prints_a_url_the_app_routes_to_the_daemon(monkeypatch, capsys, port
     monkeypatch.setattr(cli.serve_mod, "make_server", lambda *a, **k: Server())
     assert cli.main(["serve", "--port", port]) == 0
     assert url in capsys.readouterr().err
+
+
+def test_bridge_requires_process_token(running, daemon):
+    assert post(running, {"type": "ping"}, authenticate=False)[0] == 403
+    assert post(running, {"type": "ping"}, headers={"X-OWA-Bridge-Token": "fake-token"})[0] == 403
+    assert post(running, {"type": "ping"}, headers={"X-OWA-Bridge-Token": "é"})[0] == 403
+    assert post(running, {"type": "ping"})[0] == 200
+    assert daemon.bridge_token != serve.Daemon().bridge_token
+    _, _, html = call(running, "GET", "/")
+    assert daemon.bridge_token.encode() in html
+    assert b"headers.set('X-OWA-Bridge-Token', token)" in html
+    assert daemon.bridge_token.encode() not in call(running, "GET", "/assets/a.js")[2]

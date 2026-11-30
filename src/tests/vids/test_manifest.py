@@ -94,7 +94,7 @@ def test_parse_manifest_returns_track_dict():
 
 
 def test_with_token_replaces_existing_access_token():
-    url = 'https://h/seg.m4s?a=1&access_token=old'
+    url = 'https://example.sharepoint.com/seg.m4s?a=1&access_token=old'
     out = manifest_mod._with_token(url, 'new')
     assert 'access_token=new' in out
     assert 'old' not in out
@@ -103,7 +103,7 @@ def test_with_token_replaces_existing_access_token():
 
 def test_build_manifest_url_carries_docid_and_token():
     class JobStub:
-        docid = 'https://h/x?version=Published'
+        docid = 'https://example.sharepoint.com/x?version=Published'
         ctag = 'ct'
         region = 'r-mediap.svc.ms'
 
@@ -113,3 +113,21 @@ def test_build_manifest_url_carries_docid_and_token():
     assert 'access_token=tok' in url
     # No enableEncryption param: the clear path is the whole point.
     assert 'enableEncryption' not in url
+
+
+@pytest.mark.parametrize("url", [
+    "https://example.com/segment", "http://example.sharepoint.com/segment",
+    "https://example-mediap.svc.ms.example.com/segment",
+    "https://example.sharepoint.com:443/segment",
+])
+def test_with_token_refuses_untrusted_destination(url):
+    with pytest.raises(UsageError):
+        manifest_mod._with_token(url, "fake-access-token")
+
+
+@pytest.mark.parametrize("region", ["example.com", "example-mediap.svc.ms/path", "example-mediap.svc.ms:443"])
+def test_manifest_refuses_untrusted_region(region):
+    from types import SimpleNamespace
+    job = SimpleNamespace(region=region, docid="https://example.sharepoint.com/video", ctag=None)
+    with pytest.raises(UsageError):
+        manifest_mod.build_manifest_url(job, "fake-access-token")

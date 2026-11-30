@@ -192,7 +192,7 @@ def test_job_from_shares_builds_docid_with_site(monkeypatch):
     })
     job = resolve_mod._job_from_shares(
         'https://contoso-my.sharepoint.com/personal/u/Documents/rec.mp4',
-        {}, 'r', debug=False)
+        {}, 'example-mediap.svc.ms', debug=False)
     assert job.drive_id == 'b!DRV'
     assert job.item_id == '01ITEM'
     assert job.title == 'rec.mp4'
@@ -283,11 +283,11 @@ class StubHttp:
 
 def test_graph_get_spo_builds_getfilebyid_url():
     stub = StubHttp(200, b'{"Name": "rec.mp4"}')
-    out = resolve_mod.graph_get_spo(stub, 'spo-tok', 'host', '/personal/u', 'GUID-1')
+    out = resolve_mod.graph_get_spo(stub, 'spo-tok', 'example.sharepoint.com', '/personal/u', 'GUID-1')
     assert out == {'Name': 'rec.mp4'}
     url, headers = stub.calls[0]
     assert "GetFileById(guid'GUID-1')" in url
-    assert url.startswith('https://host/personal/u/_api/web/')
+    assert url.startswith('https://example.sharepoint.com/personal/u/_api/web/')
     assert headers['Authorization'] == 'Bearer spo-tok'
     assert 'odata=nometadata' in headers['Accept']
 
@@ -295,10 +295,43 @@ def test_graph_get_spo_builds_getfilebyid_url():
 def test_graph_get_spo_401_raises_auth_expired():
     from owa_core.errors import AuthExpiredError
     with pytest.raises(AuthExpiredError):
-        resolve_mod.graph_get_spo(StubHttp(403, b'denied'), 't', 'h', '/s', 'g')
+        resolve_mod.graph_get_spo(StubHttp(403, b'denied'), 't', 'example.sharepoint.com', '/s', 'g')
 
 
 def test_graph_get_spo_500_raises_network_error():
     from owa_core.errors import NetworkError
     with pytest.raises(NetworkError):
-        resolve_mod.graph_get_spo(StubHttp(500, b'oops'), 't', 'h', '/s', 'g')
+        resolve_mod.graph_get_spo(StubHttp(500, b'oops'), 't', 'example.sharepoint.com', '/s', 'g')
+
+
+@pytest.mark.parametrize("url", [
+    "https://example.com/transform/videomanifest",
+    "http://example-mediap.svc.ms/transform/videomanifest",
+    "https://example-mediap.svc.ms.example.com/transform/videomanifest",
+    "https://example.com/_layouts/embed.aspx?uniqueId=11111111-1111-1111-1111-111111111111",
+    "https://example.sharepoint.com@example.com/video",
+    "https://example.sharepoint.com:443/video",
+])
+def test_untrusted_source_rejected_before_auth_or_cache(url, monkeypatch):
+    def forbidden(*args, **kwargs):
+        pytest.fail("untrusted URL reached auth or region persistence")
+    monkeypatch.setattr(resolve_mod.config_mod, "set_region", forbidden)
+    monkeypatch.setattr(resolve_mod.auth_mod, "get_spo_token", forbidden)
+    monkeypatch.setattr(resolve_mod.auth_mod, "get_graph_token", forbidden)
+    with pytest.raises(UsageError, match="HTTPS"):
+        resolve_mod.resolve_url(url, {}, "", False)
+
+
+def test_untrusted_docid_not_cached(monkeypatch):
+    monkeypatch.setattr(resolve_mod.config_mod, "set_region", lambda *a: pytest.fail("cached"))
+    with pytest.raises(UsageError):
+        resolve_mod.resolve_manifest_url(
+            "https://example-mediap.svc.ms/transform/videomanifest?docid=https%3A%2F%2Fexample.com%2Fvideo", {}, False)
+
+
+def test_discovery_does_not_cache_host_prefix(monkeypatch):
+    monkeypatch.setattr(resolve_mod, "graph_get", lambda *a: {
+        "url": "https://example-mediap.svc.ms.example.com/thumbnail"})
+    monkeypatch.setattr(resolve_mod.config_mod, "set_region", lambda *a: pytest.fail("cached"))
+    with pytest.raises(UsageError):
+        resolve_mod._discover_region(object(), "fake-access-token", "drive", "item", {})

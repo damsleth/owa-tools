@@ -12,7 +12,7 @@ on:
 # GitHub Release with wheel + sdist attached.
 
 permissions:
-  contents: write    # create the GitHub Release and upload artifacts
+  contents: read
 
 jobs:
   gates:
@@ -133,6 +133,8 @@ jobs:
           if-no-files-found: error
 
   github-release:
+    permissions:
+      contents: write  # create the GitHub Release and upload assets
     needs: [build, binaries]
     runs-on: ubuntu-latest
     steps:

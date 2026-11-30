@@ -29,7 +29,7 @@ def no_sleep(monkeypatch):
 
 def test_get_segment_success():
     http = FakeHttp([(200, b'\x00' * 188)])
-    data = segments_mod._get_segment(http, 'https://h/seg?x=1', {'token': 't'})
+    data = segments_mod._get_segment(http, 'https://example.sharepoint.com/seg?x=1', {'token': 't'})
     assert data == b'\x00' * 188
     assert 'access_token=t' in http.calls[0]
 
@@ -43,7 +43,7 @@ def test_get_segment_auth_retry_on_401():
         return 'new-token'
 
     holder = {'token': 'expired', 'refresh': refresh}
-    data = segments_mod._get_segment(http, 'https://h/seg', holder)
+    data = segments_mod._get_segment(http, 'https://example.sharepoint.com/seg', holder)
 
     assert data == b'segment-data'
     assert len(refreshes) == 1
@@ -55,21 +55,21 @@ def test_get_segment_auth_retry_on_401():
 def test_get_segment_exhausted_retries_raises():
     http = FakeHttp([(401, b'')] * 6)
     with pytest.raises(NetworkError):
-        segments_mod._get_segment(http, 'https://h/seg', {'token': 't'}, tries=6)
+        segments_mod._get_segment(http, 'https://example.sharepoint.com/seg', {'token': 't'}, tries=6)
 
 
 def test_get_segment_error_message_omits_query(monkeypatch):
     http = FakeHttp([(404, b'')] * 6)
     with pytest.raises(NetworkError) as exc:
-        segments_mod._get_segment(http, 'https://h/seg?access_token=SECRET', {'token': 't'}, tries=6)
+        segments_mod._get_segment(http, 'https://example.sharepoint.com/seg?access_token=SECRET', {'token': 't'}, tries=6)
     assert 'SECRET' not in str(exc.value)
 
 
 def test_download_track_resumes(tmp_path):
     workdir = str(tmp_path)
     tr = {
-        'init': 'https://h/init',
-        'media_tmpl': 'https://h/seg-$Time$.m4s',
+        'init': 'https://example.sharepoint.com/init',
+        'media_tmpl': 'https://example.sharepoint.com/seg-$Time$.m4s',
         'times': [0, 100],
     }
     # Pre-create every segment: no fetch should happen.
@@ -87,8 +87,8 @@ def test_download_track_resumes(tmp_path):
 
 def test_download_track_fetches_missing_segments(tmp_path):
     tr = {
-        'init': 'https://h/init',
-        'media_tmpl': 'https://h/seg-$Time$.m4s',
+        'init': 'https://example.sharepoint.com/init',
+        'media_tmpl': 'https://example.sharepoint.com/seg-$Time$.m4s',
         'times': [0, 100],
     }
     http = FakeHttp([(200, b'I'), (200, b'A'), (200, b'B')])
@@ -105,8 +105,8 @@ def test_download_track_fetches_missing_segments(tmp_path):
 
 def test_download_track_limit_and_probe(tmp_path):
     tr = {
-        'init': 'https://h/init',
-        'media_tmpl': 'https://h/seg-$Time$.m4s',
+        'init': 'https://example.sharepoint.com/init',
+        'media_tmpl': 'https://example.sharepoint.com/seg-$Time$.m4s',
         'times': [0, 100, 200, 300],
     }
     init = b'\x00\x00\x00\x18ftypiso6'
@@ -120,7 +120,7 @@ def test_download_track_limit_and_probe(tmp_path):
 
 
 def test_download_track_probe_rejects_non_fmp4(tmp_path):
-    tr = {'init': 'https://h/init', 'media_tmpl': 'https://h/s-$Time$', 'times': [0]}
+    tr = {'init': 'https://example.sharepoint.com/init', 'media_tmpl': 'https://example.sharepoint.com/s-$Time$', 'times': [0]}
     http = FakeHttp([(200, b'<html>not a video</html>')])
     from owa_core.errors import InternalError
     with pytest.raises(InternalError):

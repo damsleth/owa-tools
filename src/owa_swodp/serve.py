@@ -10,8 +10,9 @@ Any web page can reach 127.0.0.1, so the guards are not optional: the Host
 header must be ours (DNS rebinding), a present Origin must be ours, and
 `/bridge` POSTs must be `application/json` (a cross-origin page cannot send
 that without a preflight, which this daemon never approves - it sends no CORS
-headers at all). Tokens and cookies stay in this process and never appear in a
-response or a log line.
+headers at all). Every bridge request also requires a random process-local
+credential, supplied by an adapter injected into the served app. Upstream
+tokens and cookies stay in this process and never appear in a response or log.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ import base64
 import json
 import mimetypes
 import re
+import secrets
 import sys
 import threading
 from datetime import date, datetime, timedelta
@@ -53,6 +55,7 @@ class Daemon:
     """Per-process state: the cached SWODP sessions and the Graph profile."""
 
     def __init__(self, instance="prod", *, debug=False):
+        self.bridge_token = secrets.token_urlsafe(32)
         self.instance = instance
         self.debug = debug
         self.sessions = {}
@@ -255,13 +258,38 @@ class Handler(BaseHTTPRequestHandler):
         if root not in target.parents or not target.is_file():
             return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
         kind = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
-        self._send(HTTPStatus.OK, target.read_bytes(), kind)
+        body = target.read_bytes()
+        if target.name == "index.html":
+            # Install before app scripts: its existing local fetch transport
+            # gets a process-local credential, never a URL/query parameter.
+            adapter = """<script>(() => {
+const token = %s;
+const original = window.fetch;
+window.fetch = function(input, init) {
+  const url = new URL(input instanceof Request ? input.url : input, location.href);
+  if (url.origin === location.origin && url.pathname === '/bridge') {
+    const request = new Request(input, init);
+    const headers = new Headers(request.headers);
+    headers.set('X-OWA-Bridge-Token', token);
+    return original.call(this, new Request(request, {headers}));
+  }
+  return original.call(this, input, init);
+};
+})();</script>""" % json.dumps(self.daemon.bridge_token)
+            injection = adapter.encode("utf-8")
+            head = re.search(rb"<head(?:\s[^>]*)?>", body, re.IGNORECASE)
+            offset = head.end() if head else 0
+            body = body[:offset] + injection + body[offset:]
+        self._send(HTTPStatus.OK, body, kind)
 
     def do_POST(self):  # noqa: N802
         if not self._guard():
             return
         if urlsplit(self.path).path != "/bridge":
             return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+        supplied = self.headers.get("X-OWA-Bridge-Token", "")
+        if not secrets.compare_digest(supplied.encode("utf-8"), self.daemon.bridge_token.encode("ascii")):
+            return self._json(HTTPStatus.FORBIDDEN, {"error": "invalid bridge token"})
         if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
             return self._json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "Content-Type must be application/json"})
         try:
