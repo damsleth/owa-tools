@@ -31,7 +31,8 @@ FANNING_TOOLS = [
     ("owa_teams", ["teams"]),
     ("owa_vids", [
         "info",
-        "https://example-mediap.svc.ms/transform/videomanifest?docid=x&format=dash",
+        "https://example-mediap.svc.ms/transform/videomanifest"
+        "?docid=https%3A%2F%2Fcontoso.sharepoint.com%2Fx&format=dash",
     ]),
     ("owa_sched", ["availability", "--who", "test@example.com"]),
 ]
