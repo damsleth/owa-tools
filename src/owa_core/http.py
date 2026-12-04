@@ -80,6 +80,10 @@ def _raise_for_http_error(error, *, debug=False):
     if status == 401:
         raise AuthExpiredError('auth expired (401)', remediation='Run owa-piggy setup')
     if status == 403:
+        # Google APIs send per-minute quota exhaustion as 403 rateLimitExceeded,
+        # which is a wait-and-retry, not a missing scope.
+        if 'ateLimitExceeded' in body or 'RATE_LIMIT_EXCEEDED' in body:
+            raise RateLimitedError('rate limited (403)', retry_after=_retry_after(headers))
         raise ScopeInsufficientError('access denied (403)')
     if status == 404:
         raise NotFoundError('not found (404)')

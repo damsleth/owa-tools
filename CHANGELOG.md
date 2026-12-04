@@ -8,6 +8,13 @@ per-tool subsections inside that release when useful.
 
 ## Unreleased
 
+### owa-core
+
+- A Google API 403 with reason `rateLimitExceeded` (per-minute quota) now
+  raises the rate-limited error (exit 14) instead of "access denied (403)"
+  (exit 12), so callers can wait and retry instead of treating it as a scope
+  problem.
+
 ### owa-places
 
 - Removed. Its SchedulingB2 request body was never verified, and the

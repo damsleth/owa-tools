@@ -141,6 +141,16 @@ def test_http_status_maps_to_typed_errors(status, error_type):
         http.request('GET', 'https://graph.example.test/me', token='fake', urlopen=fake_urlopen)
 
 
+def test_google_quota_403_maps_to_rate_limited():
+    body = b'{"error":{"code":403,"errors":[{"reason":"rateLimitExceeded"}]}}'
+
+    def fake_urlopen(req, timeout):
+        raise _http_error(403, body)
+
+    with pytest.raises(RateLimitedError):
+        http.request('GET', 'https://gmail.example.test/messages', token='fake', urlopen=fake_urlopen)
+
+
 def test_http_error_debug_body_is_redacted():
     access_token = '.'.join([
         'eyJhbGciOiJIUzI1NiIs',
