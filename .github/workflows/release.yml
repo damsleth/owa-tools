@@ -92,7 +92,8 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, target: linux-x86_64 }
-          - { os: macos-14,      target: macos-arm64 }
+          # macos-14 was retired: GitHub refuses the label ("configuration not supported").
+          - { os: macos-latest,  target: macos-arm64 }
           # macos-13 (Intel) dropped: GitHub's free Intel runners are deprecated
           # and effectively unavailable - the job sat queued until the 24h limit
           # auto-cancelled it, which skipped github-release and silently broke
