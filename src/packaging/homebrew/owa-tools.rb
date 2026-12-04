@@ -5,8 +5,8 @@ class OwaTools < Formula
 
   desc "Outlook/Microsoft 365 CLI suite (mail, calendar, graph, drive, todo, video)"
   homepage "https://github.com/damsleth/owa-tools"
-  url "https://github.com/damsleth/owa-tools/archive/refs/tags/v1.10.0.tar.gz"
-  sha256 "34509e9e6914231d7daf53bfd1ad7bb03e468ea90b8c0cb360d6fd0db7987e96"
+  url "https://github.com/damsleth/owa-tools/archive/refs/tags/v1.10.1.tar.gz"
+  sha256 "f16231c1276db9eea1d6c83e80160273c3aa6d85b64364efac64cc6d3c529b84"
   license "MIT"
   head "https://github.com/damsleth/owa-tools.git", branch: "main"
 
