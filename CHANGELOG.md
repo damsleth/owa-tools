@@ -8,6 +8,8 @@ per-tool subsections inside that release when useful.
 
 ## Unreleased
 
+## v1.10.1 - 2026-12-04
+
 ### owa-core
 
 - A Google API 403 with reason `rateLimitExceeded` (per-minute quota) now
