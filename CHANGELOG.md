@@ -8,6 +8,14 @@ per-tool subsections inside that release when useful.
 
 ## Unreleased
 
+## v1.11.0 - 2026-12-04
+
+### Packaging
+
+- The GitHub Release includes the standalone macOS arm64 bundle again. v1.10.1
+  shipped without it because the release workflow still asked for the retired
+  `macos-14` runner; it now builds on `macos-latest`.
+
 ## v1.10.1 - 2026-12-04
 
 ### owa-core
