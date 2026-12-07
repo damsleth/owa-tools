@@ -135,13 +135,13 @@ def test_write_dispatch_and_scope_validation(daemon, monkeypatch):
 def test_graph_event_reshapes_outlook_rest():
     event = {
         "Subject": "x", "Start": {"DateTime": "2026-10-26T06:00:00.0000000", "TimeZone": "UTC"},
-        "End": {"DateTime": "2026-10-26T07:00:00.0000000", "TimeZone": "UTC"}, "Categories": ["SWON"],
+        "End": {"DateTime": "2026-10-26T07:00:00.0000000", "TimeZone": "UTC"}, "Categories": ["WORK"],
         "ShowAs": "WorkingElsewhere", "IsAllDay": False, "Sensitivity": "Private",
         "Attendees": [{"Type": "Resource", "EmailAddress": {}}],
     }
     assert serve.graph_event(event) == {
         "subject": "x", "start": {"dateTime": "2026-10-26T06:00:00.0000000", "timeZone": "UTC"},
-        "end": {"dateTime": "2026-10-26T07:00:00.0000000", "timeZone": "UTC"}, "categories": ["SWON"],
+        "end": {"dateTime": "2026-10-26T07:00:00.0000000", "timeZone": "UTC"}, "categories": ["WORK"],
         "showAs": "workingElsewhere", "isAllDay": False, "sensitivity": "private",
         "attendees": [{"type": "resource"}],
     }

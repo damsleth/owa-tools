@@ -149,10 +149,10 @@ def test_prod_uses_the_broker_sidecar_that_declares_swodp(tmp_path, monkeypatch)
     from owa_core.auth import BrokerProfile
 
     monkeypatch.delenv("OWA_SWODP_CONFIG_DIR", raising=False)
-    sidecar = tmp_path / "swon" / "edge-profile"
+    sidecar = tmp_path / "work" / "edge-profile"
     rows = [
         BrokerProfile("nc", False, True, True),
-        BrokerProfile("swon", True, True, True, services=("owa", "swodp"), edge_dir=str(sidecar)),
+        BrokerProfile("work", True, True, True, services=("owa", "swodp"), edge_dir=str(sidecar)),
     ]
     monkeypatch.setattr(session, "get_profiles", lambda **kw: rows)
     assert session.profile_dir("prod") == sidecar

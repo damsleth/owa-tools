@@ -16,7 +16,7 @@ already signed in to Entra for the same account, so there is one sign-in to
 keep alive, not two:
 
 ```bash
-# once, in the profile's config (~/.config/owa-piggy/profiles/swon/config)
+# once, in the profile's config (~/.config/owa-piggy/profiles/<profile>/config)
 OWA_SERVICES="owa,swodp"
 ```
 

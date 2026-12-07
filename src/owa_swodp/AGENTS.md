@@ -5,7 +5,7 @@ profile. It never imports `owa_piggy`; it only reads `owa-piggy profiles
 --json`.
 
 - Prod runs in the owa-piggy sidecar (`edge_dir`) of the one profile whose
-  `services` include `swodp` (swon: `OWA_SERVICES="owa,swodp"`), so the
+  `services` include `swodp` (`OWA_SERVICES="owa,swodp"`), so the
   account has a single Entra sign-in. With no such profile, or with
   `OWA_SWODP_CONFIG_DIR` set, prod uses `~/.config/owa-swodp/edge-profile`.
   UAT always has its own directory.

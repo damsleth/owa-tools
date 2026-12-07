@@ -49,12 +49,12 @@ def _profiles(monkeypatch, rows):
 
 def test_resolve_sidecar(monkeypatch):
     brkh = BrokerProfile('brkh', False, True, True, services=('owa', 'kova'), edge_dir='/x/brkh/edge-profile')
-    swon = BrokerProfile('swon', True, True, True)
-    _profiles(monkeypatch, [swon, brkh])
+    work = BrokerProfile('work', True, True, True)
+    _profiles(monkeypatch, [work, brkh])
     assert session.resolve_sidecar() == ('brkh', session.Path('/x/brkh/edge-profile'))
     with pytest.raises(AuthExpiredError, match='not signed in to Kova'):
-        session.resolve_sidecar('swon')
-    _profiles(monkeypatch, [swon])
+        session.resolve_sidecar('work')
+    _profiles(monkeypatch, [work])
     with pytest.raises(UsageError, match='no profile has Kova'):
         session.resolve_sidecar()
 

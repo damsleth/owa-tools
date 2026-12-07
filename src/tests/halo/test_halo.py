@@ -172,11 +172,11 @@ def _profiles(monkeypatch, rows):
 
 def test_resolve_profile(monkeypatch):
     nc = BrokerProfile('nc', False, True, True, services=('owa', 'ado', 'halo'))
-    swon = BrokerProfile('swon', True, True, True)
+    work = BrokerProfile('work', True, True, True)
     assert auth.resolve_profile({'owa_piggy_profile': 'x'}) == 'x'
-    _profiles(monkeypatch, [swon, nc])
+    _profiles(monkeypatch, [work, nc])
     assert auth.resolve_profile({}) == 'nc'
-    _profiles(monkeypatch, [swon])
+    _profiles(monkeypatch, [work])
     with pytest.raises(UsageError, match='clients add halo='):
         auth.resolve_profile({})
     other = BrokerProfile('h2', False, True, True, services=('halo',))
