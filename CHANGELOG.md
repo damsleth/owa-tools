@@ -8,6 +8,11 @@ per-tool subsections inside that release when useful.
 
 ## Unreleased
 
+### Core
+
+- The `owa-piggy --version` check waits 30 seconds instead of 5. On a busy
+  machine the old limit expired, and the tools reported an expired login.
+
 ## v1.11.0 - 2026-12-04
 
 ### Packaging

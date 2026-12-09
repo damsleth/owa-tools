@@ -94,7 +94,9 @@ def _ensure_broker_available(tool_name, min_version):
     try:
         proc = subprocess.run(
             ['owa-piggy', '--version'],
-            capture_output=True, text=True, check=False, timeout=5,
+            # 30 s, not 5: a loaded 2-core runner took over 5 s to start Python, and the timeout
+            # surfaced as an expired login, so callers skipped the profile.
+            capture_output=True, text=True, check=False, timeout=30,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise AuthExpiredError('failed to run owa-piggy --version', cause=exc)
