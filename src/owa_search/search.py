@@ -14,6 +14,7 @@ import uuid
 from owa_core import auth as _core
 from owa_core import http
 from owa_core.errors import UsageError
+from owa_core.secrets import redact
 
 TOOL_NAME = 'owa-search'
 AUDIENCE = 'substrate'
@@ -146,10 +147,12 @@ def parse_page(payload, sources):
     ]
     if ranking:
         by_id = {hit.get('Id'): hit for hit in hits}
-        hits = [by_id[entity_id] for entity_id in ranking if entity_id in by_id]
+        ranked = [by_id[entity_id] for entity_id in dict.fromkeys(ranking) if entity_id in by_id]
+        # Keep anything the ranking left out rather than dropping it.
+        hits = ranked + [hit for hit in hits if hit.get('Id') not in set(ranking)]
     warnings = []
     if payload.get('Error'):
-        warnings.append(f'search partly failed: {_innermost_error(payload["Error"])}')
+        warnings.append(f'search partly failed: {redact(_innermost_error(payload["Error"]))}')
     missing = [name for name in sources if SOURCES[name][0] not in answered]
     if missing:
         warnings.append(f'no answer for {", ".join(missing)}; results may be incomplete')
@@ -169,26 +172,35 @@ def run(access_token, query, sources, *, top, sort='relevance', debug=False, ret
         page, more, page_warnings = parse_page(payload, sources)
         warnings.extend(w for w in page_warnings if w not in warnings)
         # Consecutive pages overlap by an id or two.
-        new = [hit for hit in page if hit.get('Id') not in seen]
-        seen.update(hit.get('Id') for hit in new)
-        hits.extend(new)
-        offset += size
+        added = 0
+        for hit in page:
+            hit_id = hit.get('Id')
+            if hit_id and hit_id in seen:
+                continue
+            seen.add(hit_id)
+            hits.append(hit)
+            added += 1
+        offset += len(page)  # a short page must not skip the rows behind it
         if len(hits) >= top:
             return hits[:top], more or len(hits) > top, warnings
-        if not more or not new:
-            return hits, False, warnings
+        if not more or not added:
+            # `more` with nothing new means the service stalled: still truncated.
+            return hits, more, warnings
 
 
-_TAG = re.compile(r'<[^>]+>')
+_HIGHLIGHT = re.compile(r'</?c\d+>')            # wraps the matched words
+_TAG = re.compile(r'</?[A-Za-z][^<>]*>')        # tag-shaped only: `a < b > c` survives
 
 
 def _clean(text):
     """Snippets carry highlight tags (`<c0>`), links and entities."""
-    return ' '.join(html.unescape(_TAG.sub('', str(text or ''))).split())
+    text = _TAG.sub(' ', _HIGHLIGHT.sub('', str(text or '')))
+    return ' '.join(html.unescape(text).split())
 
 
 def _person(resource):
-    address = (resource.get('From') or resource.get('Sender') or {}).get('EmailAddress') or {}
+    address = ((resource.get('From') or {}).get('EmailAddress')
+               or (resource.get('Sender') or {}).get('EmailAddress') or {})
     return {'name': address.get('Name') or '', 'email': address.get('Address') or ''}
 
 

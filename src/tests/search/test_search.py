@@ -83,7 +83,8 @@ def test_build_body_time_sort_is_unmerged():
 def test_parse_page_orders_by_ranking_and_tolerates_empty():
     hits, more, warnings = search_mod.parse_page(
         _page([_hit(1), _hit(2), _hit(3)], more=True, ranking=['id-3', 'id-1', 'gone']), ['files'])
-    assert [h['Id'] for h in hits] == ['id-3', 'id-1']
+    # ranked first, in ranking order; the unranked hit is kept, not dropped
+    assert [h['Id'] for h in hits] == ['id-3', 'id-1', 'id-2']
     assert (more, warnings) == (True, [])
     assert search_mod.parse_page(None, []) == ([], False, [])
 
@@ -98,6 +99,13 @@ def test_parse_page_warns_on_error_and_missing_type():
     assert search_mod._innermost_error({}) == 'unknown error'
 
 
+def test_parse_page_redacts_error_text():
+    fake = '.'.join(['eyJ' + 'a' * 20, 'eyJ' + 'b' * 20, 'c' * 20])  # JWT-shaped, built so the scanner skips it
+    error = {'Code': 'Denied', 'Message': 'token ' + fake + ' rejected'}
+    _, _, warnings = search_mod.parse_page(_page([], error=error), ['files'])
+    assert fake not in warnings[0]
+
+
 def test_run_pages_with_one_session_and_dedupes(monkeypatch):
     bodies = _serve(monkeypatch, [
         _page([_hit(1), _hit(2)], more=True),
@@ -107,17 +115,29 @@ def test_run_pages_with_one_session_and_dedupes(monkeypatch):
     hits, truncated, warnings = search_mod.run('tok', 'q', ['files'], top=4)
     assert [h['Id'] for h in hits] == ['id-1', 'id-2', 'id-3', 'id-4']
     assert truncated is True and warnings == []
-    assert [b['RequestOptions']['From'] for b in bodies] == [0, 4, 8]
+    # each page advances by the rows it returned, not by the page size
+    assert [b['RequestOptions']['From'] for b in bodies] == [0, 2, 4]
+    assert {b['RequestOptions']['Size'] for b in bodies} == {4}
     assert len({(b['Cvid'], b['LogicalId']) for b in bodies}) == 1
 
 
 def test_run_stops_when_exhausted_or_stuck(monkeypatch):
     _serve(monkeypatch, [_page([_hit(1)], more=False)])
     assert search_mod.run('tok', 'q', ['files'], top=10)[:2] == ([_hit(1)], False)
-    # a page of nothing new ends the loop even if the service claims more
+    # a page of nothing new ends the loop; the service still claims more
     _serve(monkeypatch, [_page([_hit(1)], more=True), _page([_hit(1)], more=True)])
     hits, truncated, _ = search_mod.run('tok', 'q', ['files'], top=10)
-    assert (len(hits), truncated) == (1, False)
+    assert (len(hits), truncated) == (1, True)
+
+
+def test_run_pages_past_page_size_and_keeps_idless_hits(monkeypatch):
+    first = [_hit(n) for n in range(search_mod.PAGE_SIZE)]
+    bodies = _serve(monkeypatch, [_page(first, more=True),
+                                  _page([{'EntityType': 'File'}, {'EntityType': 'File'}, _hit(0)], more=False)])
+    hits, truncated, _ = search_mod.run('tok', 'q', ['files'], top=40)
+    assert (len(hits), truncated) == (search_mod.PAGE_SIZE + 2, False)
+    assert [b['RequestOptions']['Size'] for b in bodies] == [search_mod.PAGE_SIZE] * 2
+    assert bodies[1]['RequestOptions']['From'] == search_mod.PAGE_SIZE
 
 
 def test_run_reports_each_warning_once(monkeypatch):
@@ -157,6 +177,18 @@ def test_normalize_per_type(entity, resource, expected):
     assert (row['type'], row['date'], row['from'], row['snippet']) == expected
 
 
+def test_clean_keeps_comparisons_and_spaces_block_tags():
+    assert search_mod._clean('Q3 < 100k and Q4 > 50k') == 'Q3 < 100k and Q4 > 50k'
+    assert search_mod._clean('line1<br/>line2 <a href="https://contoso.com">x</a>') == 'line1 line2 x'
+    assert search_mod._clean('(<c0>docs</c0>)') == '(docs)'
+
+
+def test_person_falls_back_to_sender_when_from_is_empty():
+    resource = {'From': {'EmailAddress': {}},
+                'Sender': {'EmailAddress': {'Name': 'Kari', 'Address': 'kari@example.com'}}}
+    assert search_mod._person(resource) == {'name': 'Kari', 'email': 'kari@example.com'}
+
+
 def test_normalize_tolerates_empty_and_unknown_type():
     assert search_mod.normalize_hit({})['type'] == ''
     row = search_mod.normalize_hit({'EntityType': 'Bookmark', 'Resource': {'DisplayName': 'x'}})
@@ -179,10 +211,16 @@ def test_format_pretty():
 
 def _fake_run(monkeypatch, result=None):
     calls = []
-    monkeypatch.setattr(cli.search_mod, 'get_token', lambda config, debug=False: 'tok')
+    profiles = []
+
+    def get_token(config, debug=False):
+        profiles.append(config.get('owa_piggy_profile'))
+        return 'tok'
+
+    monkeypatch.setattr(cli.search_mod, 'get_token', get_token)
 
     def run(token, query, sources, *, top, debug=False):
-        calls.append({'query': query, 'sources': sources, 'top': top})
+        calls.append({'query': query, 'sources': sources, 'top': top, 'profile': profiles[-1]})
         return result or ([_hit(1)], False, [])
 
     monkeypatch.setattr(cli.search_mod, 'run', run)
@@ -195,13 +233,14 @@ def test_cli_bare_query_emits_json_and_quiet_stderr(monkeypatch, capsys):
     out = capsys.readouterr()
     assert json.loads(out.out)[0]['id'] == 'id-1'
     assert out.err == ''
-    assert calls == [{'query': 'quarterly report', 'sources': list(search_mod.DEFAULT_SOURCES), 'top': 10}]
+    assert calls == [{'query': 'quarterly report', 'sources': list(search_mod.DEFAULT_SOURCES),
+                      'top': 10, 'profile': None}]
 
 
 def test_cli_query_word_flags_and_pretty(monkeypatch, capsys):
     calls = _fake_run(monkeypatch)
     assert cli.main(['query', 'x', '--source', 'teams,mail', '--top', '3', '--pretty', '--profile', 'work']) == 0
-    assert calls == [{'query': 'x', 'sources': ['teams', 'mail'], 'top': 3}]
+    assert calls == [{'query': 'x', 'sources': ['teams', 'mail'], 'top': 3, 'profile': 'work'}]
     assert capsys.readouterr().out.startswith('files ')
 
 
@@ -216,8 +255,27 @@ def test_cli_warnings_and_truncation_go_to_stderr(monkeypatch, capsys):
     ]
 
 
+def test_cli_double_dash_and_help_as_query_text(monkeypatch, capsys):
+    calls = _fake_run(monkeypatch)
+    assert cli.main(['--', '-draft', 'budget', '--top']) == 0
+    assert cli.main(['help', 'desk']) == 0
+    assert cli.main(['query', 'help']) == 0
+    assert [c['query'] for c in calls] == ['-draft budget --top', 'help desk', 'help']
+    capsys.readouterr()
+
+
+def test_cli_agent_envelope_never_carries_the_query(monkeypatch, capsys):
+    _fake_run(monkeypatch)
+    assert cli.main(['secret', 'words', '--agent', '--source', 'mail']) == 0
+    envelope = json.loads(capsys.readouterr().out)
+    assert envelope['_owa']['command'] == 'query'
+    assert envelope['data'][0]['id'] == 'id-1'
+
+
 @pytest.mark.parametrize('argv', [
     ['--source', 'teams'],          # no query
+    ['--debug'],                    # only a global flag
+    ['x', '--top', '\u00b2'],       # isdigit() says yes, int() says no
     ['x', '--top', '0'],
     ['x', '--top', 'many'],
     ['x', '--source', 'bogus'],
@@ -245,7 +303,8 @@ def test_cli_help_version_schema(capsys):
     assert json.loads(capsys.readouterr().out)['commands'][0]['name'] == 'query'
     assert cli.main(['query', '--help']) == 0
     assert 'owa-search query' in capsys.readouterr().out
-    assert cli.main(['--debug']) == 0   # only global flags -> help
+    assert cli.main(['help']) == 0
+    assert 'owa-search <query>' in capsys.readouterr().out
 
 
 def test_cli_auth_failure_maps_to_exit_code(monkeypatch, capsys):

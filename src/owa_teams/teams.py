@@ -426,7 +426,8 @@ def normalize_search_hit(hit):
     the `messages` stream.
     """
     src = hit.get('Resource') or {}
-    sender = (src.get('From') or src.get('Sender') or {}).get('EmailAddress') or {}
+    sender = ((src.get('From') or {}).get('EmailAddress')
+              or (src.get('Sender') or {}).get('EmailAddress') or {})
     extensions = src.get('Extensions') or {}
     return {
         'id': src.get('InternetMessageId') or '',

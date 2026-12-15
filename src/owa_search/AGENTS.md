@@ -40,8 +40,10 @@ undocumented, so re-probe before changing the request.
 - **`sort='time'`** (engine only, not a CLI flag) sorts each type newest
   first and turns merging off. `Time` is the field name; `DateTimeSent` 400s.
 - **People** answers name queries only and is opt-in (`--source people`).
-- `query` is the only command and the word is optional: `_main` treats any
-  other first argument as query text.
+- `query` is the only command and the word is optional. `cli._with_command`
+  puts it in front of a bare search before the shared entry point runs, so
+  the `--agent` / `--err-json` envelopes say `query` and never carry the
+  search text as the command name.
 - Fixtures are invented (Contoso, Kari/Ola Nordmann, `example.com`). Never
   paste real hits into tests or docs.
 

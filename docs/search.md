@@ -54,7 +54,9 @@ owa-search "roadmap" --profile work
 
 `owa-search query <text>` and `owa-search <text>` are the same command; the
 word `query` is optional. To search for the literal word `query`, `schema`
-or `help`, put `query` in front: `owa-search query help`.
+or `help`, put `query` in front: `owa-search query help`. Text after `--`
+is always query text, which is how a query starts with a dash:
+`owa-search -- -draft budget`.
 
 | Flag | Meaning |
 |---|---|

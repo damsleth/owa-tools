@@ -52,14 +52,20 @@ def cmd_query(args, config):
     words, sources, top, pretty = [], list(search_mod.DEFAULT_SOURCES), DEFAULT_TOP, False
     while args:
         flag, args = args[0], args[1:]
+        if flag == '--':  # everything after is query text: `-- -draft budget`
+            words.extend(args)
+            break
         if flag == '--source':
             value, args = _require_value(flag, args)
             sources = search_mod.parse_sources(value)
         elif flag == '--top':
             value, args = _require_value(flag, args)
-            if not value.isdigit() or int(value) < 1:
+            try:
+                top = int(value)
+            except ValueError:
+                top = 0
+            if top < 1:
                 raise UsageError('--top requires a positive integer')
-            top = int(value)
         elif flag == '--pretty':
             pretty = True
         elif flag.startswith('-'):
@@ -75,7 +81,7 @@ def cmd_query(args, config):
     for warning in warnings:
         print(f'warn: {warning}', file=sys.stderr)
     if truncated:
-        print(f'note: output truncated at {top} results; use --top <n> for more', file=sys.stderr)
+        print(f'note: output truncated at {len(hits)} results; use --top <n> for more', file=sys.stderr)
     rows = [search_mod.normalize_hit(hit) for hit in hits]
     print(search_mod.format_pretty(rows) if pretty else json.dumps(rows, ensure_ascii=False))
     return 0
@@ -96,7 +102,7 @@ def _main(argv):
     handled = schema_mod.maybe_emit_schema(argv, tool='owa-search', commands=COMMAND_SCHEMA)
     if handled is not None:
         return handled
-    if not argv or argv[0] in ('help', '--help', '-h'):
+    if not argv or argv == ['help'] or argv[0] in ('--help', '-h'):
         print_help()
         return 0
     if argv[0] in ('--version', '-v'):
@@ -108,6 +114,9 @@ def _main(argv):
     i = 0
     while i < len(argv):
         a = argv[i]
+        if a == '--':
+            filtered.extend(argv[i:])
+            break
         if a in ('--debug', '--verbose'):
             config['debug'] = True
         elif a in ('--profile', '-p'):
@@ -118,23 +127,33 @@ def _main(argv):
         else:
             filtered.append(a)
         i += 1
-    if not filtered:
-        print_help()
-        return 0
-
-    # ponytail: `query` is the only command, so the word is optional. A search
-    # for the literal words "query", "schema" or "help" needs `query` in front.
-    rest = filtered[1:] if filtered[0] == 'query' else filtered
+    rest = filtered[1:] if filtered[:1] == ['query'] else filtered
     help_rc = schema_mod.maybe_emit_subcommand_help('query', rest, tool='owa-search', commands=COMMAND_SCHEMA)
     if help_rc is not None:
         return help_rc
     return cmd_query(rest, config)
 
 
+def _with_command(argv):
+    """Put `query` in front of a bare search.
+
+    ponytail: `query` is the only command, so the word is optional. The shared
+    entry point names the command after the first bare word, which would put
+    the user's search text into the `--agent` and `--err-json` envelopes.
+    A search for the literal word "query" or "schema", or for "help" alone,
+    needs `query` in front.
+    """
+    name = mode_mod.command_name(argv)
+    bare = [a for a in argv if not a.startswith('-')]
+    if not name or name in ('query', 'schema') or bare == ['help']:
+        return argv
+    return ['query', *argv]
+
+
 def main(argv=None):
     return mode_mod.run_with_output_modes(
         'owa-search',
-        sys.argv[1:] if argv is None else argv,
+        _with_command(sys.argv[1:] if argv is None else argv),
         _main,
         commands=COMMAND_SCHEMA,
     )
