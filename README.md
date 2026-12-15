@@ -83,7 +83,7 @@ passed straight through.
 | `owa-todo` | Microsoft To Do tasks: lists, create, update, complete, delete. |
 | `owa-planner` | Microsoft Planner (read-only): plans, buckets, tasks, task detail. |
 | `owa-sites` | SharePoint (read-only) via SharePoint REST: site, lists, items, files, search. |
-| `owa-teams` | Microsoft Teams (read-only): joined teams, channels, chats, and channel/chat messages (threaded). |
+| `owa-teams` | Microsoft Teams: joined teams, channels, chats, channel/chat messages (threaded), message search, and sending. |
 | `owa-vids` | Download Teams / OneDrive meeting-recap DASH streams and mux to MP4 (token-only, via ffmpeg). |
 | `owa-ado` | Azure DevOps: work items (WIQL), boards/sprints, repos & pull requests, pipelines & runs, library variable groups, task/deployment groups, environments & releases. Auth via `owa-piggy --audience devops`. |
 | `owa-swodp` | SWODP ServiceNow timesheets: Edge sidecar auth (the owa-piggy profile with `swodp`), reads, validated Pending-only writes, prod/UAT isolation. |

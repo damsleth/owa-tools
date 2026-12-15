@@ -2,8 +2,8 @@
 
 Microsoft Teams CLI for Microsoft 365. List your joined teams and their
 channels, list your chats and their members, read **channel** and **chat
-messages** — with channel replies threaded — and **send** or **reply** to
-messages. Pipe-friendly JSON by default, `--pretty` for humans.
+messages** — with channel replies threaded — **search** messages, and **send**
+or **reply** to messages. Pipe-friendly JSON by default, `--pretty` for humans.
 
 ```sh
 brew install damsleth/tap/owa-tools
@@ -16,9 +16,9 @@ broker. You can also reach it through the umbrella: `owa teams channels --team
 
 ---
 
-## Auth and scope — the two doors
+## Auth and scope — the three doors
 
-owa-teams reads two surfaces, each behind its own owa-piggy audience:
+owa-teams reads three surfaces, each behind its own owa-piggy token:
 
 1. **Enumeration** (`teams`, `channels`, `chats`) rides the plain **`graph`**
    token the One Outlook Web client already carries (`/me/joinedTeams`,
@@ -28,7 +28,14 @@ owa-teams reads two surfaces, each behind its own owa-piggy audience:
    which the broker's FOCI client cannot obtain (`AADSTS65002`) — so the channel
    message door on Graph is a hard `403`. The Teams web client reads bodies from
    `https://teams.microsoft.com/api/chatsvc/{region}/v1/...` with an **`ic3`**
-   audience token, and that door is open. owa-teams mints both tokens for you.
+   audience token, and that door is open.
+3. **Search** (`search`) calls Substrate Search, the endpoint the Teams search
+   box uses (`https://substrate.office.com/searchservice/api/v2/query`). The
+   token is the Substrate Search resource (`66a88757-…/.default`), which the
+   One Outlook Web client can mint directly. You don't need a Teams client
+   binding.
+
+owa-teams mints all three tokens for you.
 
 The chat service is regional. The region is a short segment in the path
 (`emea`/`amer`/`apac`/`ind`/...); it defaults to `emea`. Pin another:
@@ -125,6 +132,9 @@ owa-teams messages --channel "19:abc@thread.tacv2" --system-events  # include sy
 owa-teams messages --chat "19:def@unq.gbl.spaces" --since 2026-06-01  # only since a date
 owa-teams messages --chat "19:def@unq.gbl.spaces" --region amer       # override region
 
+owa-teams search SPFx --pretty                                    # search messages (alias: query)
+owa-teams search --q "release OR deploy" --top 50                 # KQL, newest first
+
 owa-teams members --chat "19:def@unq.gbl.spaces" --pretty         # chat members
 owa-teams members --channel "19:abc@thread.tacv2" --team <id>     # channel members (walled)
 
@@ -150,6 +160,17 @@ and `send` each require exactly one of `--channel` or `--chat`; for `messages`
 items (default 50) and stops following `@odata.nextLink` early; `--all` fetches
 every page. When more items remain unfetched, a truncation note is written to
 stderr (stdout stays valid JSON).
+
+### Searching
+
+`search` finds chat and meeting-chat messages that match a KQL query. Channel
+posts are not returned: Substrate Search covers your mailbox, and channel
+posts are stored in the team's group mailbox. Results come newest first, 25 per page, up to `--top` (default 25).
+Each row has `id`, `conversationId`, `threadType`, `from`
+(`name`, `email`), `timestamp`, `subject`, and a `preview` of the message body.
+To read the full conversation, pass `conversationId` to
+`messages --chat`. Search covers messages only. Files, people, and
+other entity types are not included.
 
 ### Sending and replying
 

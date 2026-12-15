@@ -75,3 +75,16 @@ def format_messages_pretty(messages):
         body = truncate((msg.get('content') or '').replace('\n', ' '), 100)
         out.append(f"{indent}{pad(who, 22)} {pad(when, 5)}  {body}")
     return '\n'.join(out)
+
+
+def format_search_pretty(hits):
+    if not hits:
+        return 'No matches.'
+    out = []
+    for hit in hits:
+        when = (hit.get('timestamp') or '')[:16].replace('T', ' ')
+        sender = hit.get('from') or {}
+        who = sender.get('name') or sender.get('email') or '?'
+        out.append(f"{pad(when, 16)}  {pad(truncate(who, 22), 22)}  {truncate(hit.get('preview') or '', 90)}")
+        out.append(f"{'':16}  {hit.get('conversationId') or ''}")
+    return '\n'.join(out)

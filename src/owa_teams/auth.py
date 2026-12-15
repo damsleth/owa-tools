@@ -1,6 +1,7 @@
-"""Token acquisition for owa-teams - a two-audience tool.
+"""Token acquisition for owa-teams - a three-door tool.
 
-owa-teams reads two distinct surfaces, each behind its own owa-piggy audience:
+owa-teams reads three surfaces, each behind its own owa-piggy token (the third,
+Substrate Search for `search`, is described at SEARCH_SCOPE below):
 
   1. **Graph** (`graph` audience, `https://graph.microsoft.com/v1.0`) for
      enumeration: `/me/joinedTeams`, `/teams/{id}/channels`, `/me/chats`. These
@@ -34,6 +35,14 @@ CHATSVC_AUDIENCE = 'ic3'
 CHATSVC_HOST = 'https://teams.microsoft.com'
 DEFAULT_REGION = 'emea'
 
+# Third door: Substrate Search (what the Teams search box calls). The plain
+# `substrate` audience lacks SubstrateSearch-Internal; the One Outlook Web
+# client can mint the search resource itself by app id (verified 2026-12-15),
+# so no Teams client binding is needed.
+SEARCH_AUDIENCE = 'substrate'
+SEARCH_SCOPE = '66a88757-258c-4c72-893c-3e8bed4d6899/.default'
+SEARCH_URL = 'https://substrate.office.com/searchservice/api/v2/query'
+
 
 def resolve_region(config):
     region = (config.get('teams_region') or DEFAULT_REGION).strip().lower()
@@ -62,3 +71,11 @@ def chatsvc_setup(config, debug=False, region=None):
     region = (region or '').strip().lower() or resolve_region(config)
     base = f'{CHATSVC_HOST}/api/chatsvc/{region}/v1'
     return token.access_token, base
+
+
+def search_setup(config, debug=False):
+    """Return (access_token, url) for the Substrate Search query endpoint."""
+    token = _core.get_token_for_config(
+        config, tool_name=TOOL_NAME, audience=SEARCH_AUDIENCE, scope=SEARCH_SCOPE, debug=debug,
+    )
+    return token.access_token, SEARCH_URL

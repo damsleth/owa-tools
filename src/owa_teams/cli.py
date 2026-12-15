@@ -1,10 +1,11 @@
 """Argument parsing and dispatch for the `owa-teams` command.
 
 owa-teams is pipe-friendly: JSON on stdout, logs on stderr. --pretty switches
-stdout to a human-readable view. It reads Microsoft Teams across two doors
-(see auth.py): Graph for enumeration (teams / channels / chats) and the
-regional chat service for message bodies (channel + chat messages), which the
-plain Graph token cannot read under owa-piggy's FOCI client.
+stdout to a human-readable view. It reads Microsoft Teams across three doors
+(see auth.py): Graph for enumeration (teams / channels / chats), the regional
+chat service for message bodies (channel + chat messages), which the plain
+Graph token cannot read under owa-piggy's FOCI client, and Substrate Search
+for `search`.
 
 Read-only v1. Posting messages, listing team members, and Teams meeting
 metadata (which belongs with owa-cal) are deferred - see AGENTS.md.
@@ -32,6 +33,7 @@ from .format import (
     format_chats_pretty,
     format_members_pretty,
     format_messages_pretty,
+    format_search_pretty,
     format_teams_pretty,
 )
 
@@ -78,6 +80,7 @@ Commands:
   channels            List a team's channels (--team <id>)
   chats               List my 1:1 / group / meeting chats
   messages            Read channel or chat messages (--channel <id> | --chat <id>)
+  search              Search Teams messages (alias: query)
   members             List chat or channel members (--chat <id> | --channel <id>)
   send                Send or reply to a chat/channel message (mutating)
   config              View or update configuration
@@ -90,6 +93,12 @@ Channels:
 
 Chats:
   --top <n> | --all              Cap output (default 50) or fetch every page
+
+Search:
+  search <query> | --q <query>   KQL query text, newest hits first. Each row's
+                                 conversationId feeds messages --chat.
+                                 Chats and meeting chats only, no channel posts.
+  --top <n>                      Max hits (default 25)
 
 Members:
   members --chat <id>            Chat members (via Graph; works)
@@ -126,6 +135,7 @@ Auth:
   an ic3-audience token against the regional chat service. The region defaults
   to 'emea'; pin another with: owa-teams config --region <emea|amer|apac|...>
   or override a single read with: owa-teams messages ... --region <region>
+  search uses a Substrate Search token (minted by owa-piggy, no extra setup).
 
 Examples:
   owa-teams teams --pretty
@@ -134,6 +144,7 @@ Examples:
   owa-teams messages --channel "19:abc@thread.tacv2" --pretty
   owa-teams messages --chat "19:def@unq.gbl.spaces" --limit 2
   owa-teams members --chat "19:def@unq.gbl.spaces" --pretty
+  owa-teams search "SPFx" --pretty
   owa-teams send --chat "19:def@unq.gbl.spaces" --text "hello" --confirm
   owa-teams send --channel "19:abc@thread.tacv2" --reply-to 1665994613428 --text "agreed" --confirm""")
     print()
@@ -284,6 +295,40 @@ def cmd_messages(args, config):
     if len(raw) >= _page_size(config) * limit:
         _info(f'note: output may be truncated (page cap {limit}); use --limit to fetch more')
     print(format_messages_pretty(rows) if pretty else json.dumps(rows))
+    return 0
+
+
+def cmd_search(args, config):
+    query = ''
+    words = []
+    top = 25
+    pretty = False
+    while args:
+        flag, args = args[0], args[1:]
+        if not flag.startswith('-'):
+            words.append(flag)  # bare words anywhere: `search release deploy --top 5`
+        elif flag == '--q':
+            query, args = _require_value(flag, args)
+        elif flag == '--top':
+            top, args = _require_int(flag, args)
+            if top < 1:
+                raise UsageError('--top requires a positive integer')
+        elif flag == '--pretty':
+            pretty = True
+        else:
+            raise UsageError(f'Unknown flag: {flag}')
+    if query and words:
+        raise UsageError('search takes a positional query or --q <text>, not both')
+    query = (query or ' '.join(words)).strip()
+    if not query:
+        raise UsageError('search requires a query (positional or --q <text>)')
+    debug = _debug_enabled(config)
+    access_token, url = auth_mod.search_setup(config, debug=debug)
+    hits, truncated = api_mod.search_messages(url, query, access_token, top=top, debug=debug)
+    rows = [teams_mod.normalize_search_hit(hit) for hit in hits]
+    if truncated:
+        _info(f'note: output truncated at {len(rows)} hits; use --top <n> for more')
+    print(format_search_pretty(rows) if pretty else json.dumps(rows))
     return 0
 
 
@@ -453,7 +498,7 @@ def cmd_refresh(args, config):
 # Dispatch
 # ---------------------------------------------------------------------------
 
-AUTHED_COMMANDS = {'teams', 'channels', 'chats', 'messages', 'members', 'send'}
+AUTHED_COMMANDS = {'teams', 'channels', 'chats', 'messages', 'search', 'members', 'send'}
 
 _TEAMS_FLAGS = [
     schema_mod.flag('--pretty', summary='Human-readable table (default: JSON)'),
@@ -474,6 +519,12 @@ _CHATS_FLAGS = [
     schema_mod.flag('--type', value='<oneOnOne|group|meeting>', summary='Filter by chat type'),
     *_TOP_ALL_FLAGS,
     schema_mod.flag('--pretty', summary='Human-readable table (default: JSON)'),
+]
+
+_SEARCH_FLAGS = [
+    schema_mod.flag('--q', value='<text>', summary='Query text (or a bare positional)'),
+    schema_mod.flag('--top', value='<n>', summary='Max hits (default 25)'),
+    schema_mod.flag('--pretty', summary='Human-readable view (default: JSON)'),
 ]
 
 _MEMBERS_FLAGS = [
@@ -517,6 +568,8 @@ COMMAND_SCHEMA = [
     schema_mod.command('channels', "List a team's channels", auth='graph', flags=_CHANNELS_FLAGS),
     schema_mod.command('chats', 'List my chats', auth='graph', flags=_CHATS_FLAGS),
     schema_mod.command('messages', 'Read channel or chat messages', auth='ic3', flags=_MESSAGES_FLAGS),
+    schema_mod.command('search', 'Search Teams messages', auth='substrate',
+                       flags=_SEARCH_FLAGS, aliases=['query']),
     schema_mod.command('members', 'List chat or channel members', auth='graph', flags=_MEMBERS_FLAGS),
     schema_mod.command('send', 'Send or reply to a chat/channel message', auth='ic3',
                        mutates=True, confirmation=True, idempotent=False, flags=_SEND_FLAGS),
@@ -529,6 +582,7 @@ _HANDLERS = {
     'channels': cmd_channels,
     'chats': cmd_chats,
     'messages': cmd_messages,
+    'search': cmd_search,
     'members': cmd_members,
     'send': cmd_send,
 }

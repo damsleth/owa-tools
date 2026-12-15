@@ -8,6 +8,13 @@ per-tool subsections inside that release when useful.
 
 ## Unreleased
 
+### owa-teams
+
+- New `search` command (alias `query`) finds chat and meeting-chat messages by
+  KQL through Substrate Search, the endpoint the Teams search box uses. Each
+  hit's `conversationId` can be passed to `messages --chat`. Channel posts are
+  not returned.
+
 ### Core
 
 - The `owa-piggy --version` check waits 30 seconds instead of 5. On a busy
