@@ -29,8 +29,9 @@ owa-teams reads three surfaces, each behind its own owa-piggy token:
    message door on Graph is a hard `403`. The Teams web client reads bodies from
    `https://teams.microsoft.com/api/chatsvc/{region}/v1/...` with an **`ic3`**
    audience token, and that door is open.
-3. **Search** (`search`) calls Substrate Search, the endpoint the Teams search
-   box uses (`https://substrate.office.com/searchservice/api/v2/query`). The
+3. **Search** (`search`) calls Substrate Search
+   (`https://substrate.office.com/searchservice/api/v3/query`), through the
+   same engine as [`owa-search`](search.md). The
    token is the Substrate Search resource (`66a88757-…/.default`), which the
    One Outlook Web client can mint directly. You don't need a Teams client
    binding.
@@ -163,14 +164,14 @@ stderr (stdout stays valid JSON).
 
 ### Searching
 
-`search` finds chat and meeting-chat messages that match a KQL query. Channel
-posts are not returned: Substrate Search covers your mailbox, and channel
-posts are stored in the team's group mailbox. Results come newest first, 25 per page, up to `--top` (default 25).
-Each row has `id`, `conversationId`, `threadType`, `from`
-(`name`, `email`), `timestamp`, `subject`, and a `preview` of the message body.
-To read the full conversation, pass `conversationId` to
-`messages --chat`. Search covers messages only. Files, people, and
-other entity types are not included.
+`search` finds chat, meeting-chat and channel messages that match a KQL
+query. Results come newest first, up to `--top` (default 25). Each row has
+`id`, `conversationId`, `threadType`, `from` (`name`, `email`), `timestamp`,
+`subject`, and a `preview` of the message body. To read the full
+conversation, pass `conversationId` to `messages --chat`, or to
+`messages --channel` when `threadType` is `topic`. Search covers Teams
+messages only; [`owa-search`](search.md) searches files, mail and events in
+the same request.
 
 ### Sending and replying
 

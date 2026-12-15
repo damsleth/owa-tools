@@ -1,12 +1,8 @@
-"""owa-teams search: Substrate Search auth, paging, normalizer, CLI. No network."""
+"""owa-teams search: normalizer and CLI over the owa_search engine. No network."""
 import json
-import types
 
 import pytest
 
-from owa_core.http import Response
-from owa_teams import api as api_mod
-from owa_teams import auth as auth_mod
 from owa_teams import cli
 from owa_teams import teams as teams_mod
 from owa_teams.format import format_search_pretty
@@ -15,7 +11,7 @@ CHAT = '19:11111111-1111-1111-1111-111111111111_22222222-2222-2222-2222-22222222
 
 
 def _hit(n, thread=CHAT):
-    return {'Source': {
+    return {'Resource': {
         'InternetMessageId': str(1700000000000 + n),
         'ClientThreadId': thread,
         'Extensions': {'SkypeSpaces_ConversationPost_Extension_ThreadType': 'chat'},
@@ -26,28 +22,8 @@ def _hit(n, thread=CHAT):
     }}
 
 
-def _page(hits, more):
-    return {'EntitySets': [{'ResultSets': [{'Results': hits, 'MoreResultsAvailable': more}]}]}
-
-
-def test_search_setup_mints_search_scope(monkeypatch):
-    seen = {}
-
-    def fake_get(config, *, tool_name, audience, scope=None, debug=False):
-        seen.update(audience=audience, scope=scope)
-        return types.SimpleNamespace(access_token='stok')
-
-    monkeypatch.setattr(auth_mod._core, 'get_token_for_config', fake_get)
-    assert auth_mod.search_setup({}) == ('stok', auth_mod.SEARCH_URL)
-    assert seen == {'audience': 'substrate', 'scope': auth_mod.SEARCH_SCOPE}
-
-
-def test_build_search_body_wraps_query_and_carries_session():
-    body = teams_mod.build_search_body('a OR b', offset=25, cvid='c', logical_id='l')
-    req = body['EntityRequests'][0]
-    assert req['query']['queryString'] == 'NOT (isClientSoftDeleted:TRUE) AND (a OR b)'
-    assert (req['from'], req['size']) == (25, 25)
-    assert (body['cvid'], body['logicalId'], body['scenario']['Name']) == ('c', 'l', 'powerbar')
+def test_search_query_hides_soft_deleted():
+    assert teams_mod.search_query('a OR b') == 'NOT (isClientSoftDeleted:TRUE) AND (a OR b)'
 
 
 def test_normalize_search_hit():
@@ -64,72 +40,38 @@ def test_normalize_search_hit():
     assert teams_mod.normalize_search_hit({})['conversationId'] == ''
 
 
-def test_search_page_tolerates_empty_payload():
-    assert teams_mod.search_page({}) == ([], False)
-    assert teams_mod.search_page(_page([], False)) == ([], False)
+def _fake_engine(monkeypatch, result=None):
+    monkeypatch.setattr(cli.config_mod, 'load_config', lambda: {})
+    seen = {}
 
+    def get_token(config, *, tool_name, debug=False):
+        seen['tool_name'] = tool_name
+        return 'tok'
 
-def _serve(monkeypatch, pages):
-    bodies = []
+    def run(token, query, sources, *, top, sort, debug=False):
+        seen.update(query=query, sources=sources, top=top, sort=sort)
+        return result or ([], False, [])
 
-    def fake_request(method, url, *, body, **k):
-        assert method == 'POST'
-        bodies.append(body)
-        return Response(status=200, headers={}, json=pages[len(bodies) - 1], bytes=b'')
-
-    monkeypatch.setattr(api_mod.http, 'request', fake_request)
-    return bodies
-
-
-def test_search_messages_pages_with_one_session(monkeypatch):
-    bodies = _serve(monkeypatch, [
-        _page([_hit(i) for i in range(25)], True),
-        _page([_hit(i) for i in range(25, 30)], False),
-    ])
-    hits, truncated = api_mod.search_messages('https://s/q', 'x', 'tok', top=100)
-    assert (len(hits), truncated) == (30, False)
-    assert [b['EntityRequests'][0]['from'] for b in bodies] == [0, 25]
-    assert len({(b['cvid'], b['logicalId']) for b in bodies}) == 1
-
-
-def test_search_messages_stops_at_top(monkeypatch):
-    bodies = _serve(monkeypatch, [_page([_hit(i) for i in range(25)], True)])
-    hits, truncated = api_mod.search_messages('https://s/q', 'x', 'tok', top=10)
-    assert (len(hits), truncated, len(bodies)) == (10, True, 1)
-
-
-def test_search_messages_stops_on_empty_page(monkeypatch):
-    bodies = _serve(monkeypatch, [_page([_hit(1)], True), _page([], True)])
-    hits, truncated = api_mod.search_messages('https://s/q', 'x', 'tok', top=100)
-    assert (len(hits), truncated, len(bodies)) == (1, True, 2)
+    monkeypatch.setattr(cli.search_mod, 'get_token', get_token)
+    monkeypatch.setattr(cli.search_mod, 'run', run)
+    return seen
 
 
 def test_cli_search_joins_bare_words_anywhere(monkeypatch, capsys):
-    monkeypatch.setattr(cli.config_mod, 'load_config', lambda: {})
-    monkeypatch.setattr(cli.auth_mod, 'search_setup', lambda config, debug=False: ('tok', 'https://s/q'))
-    seen = {}
-    monkeypatch.setattr(cli.api_mod, 'search_messages',
-                        lambda url, query, tok, *, top, debug=False: seen.update(q=query) or ([], False))
+    seen = _fake_engine(monkeypatch)
     assert cli._main(['search', '--top', '5', 'release', 'deploy']) == 0
-    assert seen['q'] == 'release deploy'
+    assert seen == {'tool_name': 'owa-teams', 'sources': ['teams'], 'top': 5, 'sort': 'time',
+                    'query': 'NOT (isClientSoftDeleted:TRUE) AND (release deploy)'}
     assert capsys.readouterr().err == ''
 
 
 def test_cli_search_routes_positional_and_alias(monkeypatch, capsys):
-    monkeypatch.setattr(cli.config_mod, 'load_config', lambda: {})
-    monkeypatch.setattr(cli.auth_mod, 'search_setup', lambda config, debug=False: ('tok', 'https://s/q'))
-    seen = {}
-
-    def fake_search(url, query, tok, *, top, debug=False):
-        seen.update(query=query, top=top)
-        return [_hit(1)], True
-
-    monkeypatch.setattr(cli.api_mod, 'search_messages', fake_search)
+    seen = _fake_engine(monkeypatch, ([_hit(1)], True, ['no answer for teams; results may be incomplete']))
     assert cli._main(['query', 'SPFx', '--top', '1']) == 0
     out = capsys.readouterr()
     assert json.loads(out.out)[0]['conversationId'] == CHAT
-    assert 'truncated at 1' in out.err
-    assert seen == {'query': 'SPFx', 'top': 1}
+    assert 'warn: no answer for teams' in out.err and 'truncated at 1' in out.err
+    assert seen['top'] == 1
     assert cli._main(['search', '--q', 'SPFx', '--pretty']) == 0
     assert 'Nordmann, Kari' in capsys.readouterr().out
 

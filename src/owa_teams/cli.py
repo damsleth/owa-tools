@@ -22,6 +22,7 @@ from owa_core import modes as mode_mod
 from owa_core import schema as schema_mod
 from owa_core import tty as tty_mod
 from owa_core.errors import OwaError, UsageError, _require_value, emit_error, emit_message
+from owa_search import search as search_mod
 
 from . import __version__
 from . import api as api_mod
@@ -96,8 +97,8 @@ Chats:
 
 Search:
   search <query> | --q <query>   KQL query text, newest hits first. Each row's
-                                 conversationId feeds messages --chat.
-                                 Chats and meeting chats only, no channel posts.
+                                 conversationId feeds messages --chat, or
+                                 --channel when threadType is topic.
   --top <n>                      Max hits (default 25)
 
 Members:
@@ -323,9 +324,13 @@ def cmd_search(args, config):
     if not query:
         raise UsageError('search requires a query (positional or --q <text>)')
     debug = _debug_enabled(config)
-    access_token, url = auth_mod.search_setup(config, debug=debug)
-    hits, truncated = api_mod.search_messages(url, query, access_token, top=top, debug=debug)
+    access_token = search_mod.get_token(config, tool_name=auth_mod.TOOL_NAME, debug=debug)
+    hits, truncated, warnings = search_mod.run(
+        access_token, teams_mod.search_query(query), ['teams'], top=top, sort='time', debug=debug,
+    )
     rows = [teams_mod.normalize_search_hit(hit) for hit in hits]
+    for warning in warnings:
+        _info(f'warn: {warning}')
     if truncated:
         _info(f'note: output truncated at {len(rows)} hits; use --top <n> for more')
     print(format_search_pretty(rows) if pretty else json.dumps(rows))

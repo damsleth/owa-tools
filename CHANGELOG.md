@@ -24,8 +24,9 @@ per-tool subsections inside that release when useful.
 
 - New `search` command (alias `query`) finds chat and meeting-chat messages by
   KQL through Substrate Search, the endpoint the Teams search box uses. Each
-  hit's `conversationId` can be passed to `messages --chat`. Channel posts are
-  not returned.
+  hit's `conversationId` can be passed to `messages --chat`, or to
+  `messages --channel` for a channel post (`threadType` `topic`). It runs on
+  the `owa-search` engine.
 
 ### Core
 

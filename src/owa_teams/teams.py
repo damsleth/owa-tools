@@ -410,48 +410,22 @@ def normalize_send_result(conversation_id, body, payload):
 
 
 # --- Substrate search ---------------------------------------------------------
-# The server silently caps `size` at 25. Pages past the first 400 unless they
-# reuse page one's `cvid` + `logicalId`, and every request 400s without `cvid`
-# and `scenario` (probed 2026-12-15).
-SEARCH_PAGE_SIZE = 25
-_THREAD_TYPE_FIELD = 'Extension_SkypeSpaces_ConversationPost_Extension_ThreadType_String'
-_THREAD_TYPE_KEY = 'SkypeSpaces_ConversationPost_Extension_ThreadType'  # how it comes back
+# `owa_search.search` owns the request; this is the Teams-shaped row.
+_THREAD_TYPE_KEY = 'SkypeSpaces_ConversationPost_Extension_ThreadType'
 
 
-def build_search_body(query, *, offset, cvid, logical_id):
-    return {
-        'EntityRequests': [{
-            'entityType': 'Message',
-            'contentSources': ['Teams'],
-            'fields': [_THREAD_TYPE_FIELD],
-            'query': {
-                'queryString': f'NOT (isClientSoftDeleted:TRUE) AND ({query})',
-                'displayQueryString': query,
-            },
-            'from': offset,
-            'size': SEARCH_PAGE_SIZE,
-        }],
-        'cvid': cvid,
-        'logicalId': logical_id,
-        'scenario': {'Name': 'powerbar'},
-    }
-
-
-def search_page(payload):
-    """`(hits, more_available)` from one search response."""
-    for entity_set in (payload or {}).get('EntitySets') or []:
-        for result_set in entity_set.get('ResultSets') or []:
-            return result_set.get('Results') or [], bool(result_set.get('MoreResultsAvailable'))
-    return [], False
+def search_query(query):
+    """Hide messages the user deleted, as the Teams search box does."""
+    return f'NOT (isClientSoftDeleted:TRUE) AND ({query})'
 
 
 def normalize_search_hit(hit):
-    """One Teams message hit -> a row whose `conversationId` feeds `messages --chat`.
+    """One Teams message hit -> a row whose `conversationId` feeds `messages`.
 
     `InternetMessageId` is the chatsvc message id (arrival ms), verified against
     the `messages` stream.
     """
-    src = hit.get('Source') or {}
+    src = hit.get('Resource') or {}
     sender = (src.get('From') or src.get('Sender') or {}).get('EmailAddress') or {}
     extensions = src.get('Extensions') or {}
     return {

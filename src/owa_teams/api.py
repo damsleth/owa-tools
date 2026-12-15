@@ -11,8 +11,6 @@ on failure; the dispatcher owns rendering and exit codes.
     so the shared paginator does not apply: we follow `_metadata.backwardLink`
     (an absolute URL, the older-messages cursor) ourselves.
 """
-import uuid
-
 from owa_core import http
 
 from . import teams as teams_mod
@@ -130,23 +128,3 @@ def chatsvc_post(base, conversation_id, body, access_token, debug=False, retry=D
     url = teams_mod.conversation_post_url(base, conversation_id)
     return http.request('POST', url, token=access_token, body=body,
                         headers=_ACCEPT_JSON, retry=retry, debug=debug).json
-
-
-def search_messages(url, query, access_token, *, top, debug=False, retry=DEFAULT_RETRY):
-    """Page Substrate Search for Teams messages, newest first.
-
-    Returns `(raw_hits, truncated)`. One `cvid` + `logicalId` pair spans every
-    page of a search; the server rejects a later page without them.
-    """
-    cvid, logical_id = str(uuid.uuid4()), str(uuid.uuid4())
-    hits = []
-    while True:
-        body = teams_mod.build_search_body(query, offset=len(hits), cvid=cvid, logical_id=logical_id)
-        payload = http.request('POST', url, token=access_token, body=body,
-                               headers=_ACCEPT_JSON, retry=retry, debug=debug).json
-        page, more = teams_mod.search_page(payload)
-        hits.extend(page)
-        if len(hits) >= top:
-            return hits[:top], more or len(hits) > top
-        if not more or not page:
-            return hits, more
