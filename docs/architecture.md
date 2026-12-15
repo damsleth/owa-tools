@@ -41,6 +41,15 @@ builders, payload builders, normalizers, and pretty formatters.
 It should not contain subprocess auth mechanics, generic HTTP retry logic, a
 generic config parser, generic schema generation, or generic error rendering.
 
+### One tool package other tools may import
+
+Tool packages do not import each other, with one exception: `owa_search`
+owns the Substrate Search engine (`owa_search.search`), and a tool that
+searches through Substrate imports it instead of rebuilding the request,
+the feature-flag header and the paging. `owa_search` itself imports no tool
+package. Calls are in-process; a tool never shells out to another tool's
+binary, because that fans out profiles and mints tokens twice.
+
 ## Runtime dependency policy
 
 Runtime: Python stdlib only.

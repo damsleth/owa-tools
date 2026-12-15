@@ -31,6 +31,7 @@ TOOLS = (
     'owa-kova',
     'owa-gmail',
     'owa-gdrive',
+    'owa-search',
 )
 
 

@@ -25,6 +25,7 @@ from owa_mail.cli import COMMAND_SCHEMA as MAIL_SCHEMA  # noqa: E402
 from owa_people.cli import COMMAND_SCHEMA as PEOPLE_SCHEMA  # noqa: E402
 from owa_planner.cli import COMMAND_SCHEMA as PLANNER_SCHEMA  # noqa: E402
 from owa_sched.cli import COMMAND_SCHEMA as SCHED_SCHEMA  # noqa: E402
+from owa_search.cli import COMMAND_SCHEMA as SEARCH_SCHEMA  # noqa: E402
 from owa_sites.cli import COMMAND_SCHEMA as SITES_SCHEMA  # noqa: E402
 from owa_swodp.cli import COMMAND_SCHEMA as SWODP_SCHEMA  # noqa: E402
 from owa_teams.cli import COMMAND_SCHEMA as TEAMS_SCHEMA  # noqa: E402
@@ -50,6 +51,7 @@ DOCS = {
     'owa-kova': ('docs/kova.md', KOVA_SCHEMA),
     'owa-gmail': ('docs/gmail.md', GMAIL_SCHEMA),
     'owa-gdrive': ('docs/gdrive.md', GDRIVE_SCHEMA),
+    'owa-search': ('docs/search.md', SEARCH_SCHEMA),
 }
 
 SHELL_FENCES = {'', 'sh', 'bash', 'shell', 'console'}
@@ -133,7 +135,8 @@ def check_command_docs():
                 failures.append(f'{doc_path}: missing documented command `{tool} {command}`')
         for line in _shell_lines(text):
             for command in _example_commands(line, tool):
-                if command in allowed_examples:
+                # owa-search takes its query bare: any first word is valid.
+                if command in allowed_examples or tool == 'owa-search':
                     continue
                 failures.append(f'{doc_path}: unknown example command `{tool} {command}` in `{line}`')
     return failures

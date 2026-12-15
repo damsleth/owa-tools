@@ -25,6 +25,7 @@ RUNTIME_DIRS = [
     'owa_kova',
     'owa_gmail',
     'owa_gdrive',
+    'owa_search',
 ]
 
 

@@ -48,6 +48,7 @@ owa-halo = "owa_halo:main"
 owa-kova = "owa_kova:main"
 owa-gmail = "owa_gmail:main"
 owa-gdrive = "owa_gdrive:main"
+owa-search = "owa_search:main"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
@@ -74,6 +75,7 @@ packages = [
   "owa_kova",
   "owa_gmail",
   "owa_gdrive",
+  "owa_search",
 ]
 
 [tool.setuptools.package-data]
@@ -114,6 +116,7 @@ source = [
   "owa_kova",
   "owa_gmail",
   "owa_gdrive",
+  "owa_search",
 ]
 omit = ["*/__main__.py"]
 

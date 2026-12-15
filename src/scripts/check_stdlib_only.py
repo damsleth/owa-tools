@@ -57,6 +57,7 @@ LOCAL_PACKAGES = frozenset({
     "owa_kova",
     "owa_gmail",
     "owa_gdrive",
+    "owa_search",
 })
 
 # Third-party runtime dependencies the suite is allowed to import. The

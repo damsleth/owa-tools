@@ -36,6 +36,7 @@ CONSUMER_TOOLS: tuple[str, ...] = (
     "owa-kova",
     "owa-gmail",
     "owa-gdrive",
+    "owa-search",
 )
 
 __all__ = ["CONSUMER_TOOLS"]

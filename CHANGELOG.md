@@ -8,6 +8,18 @@ per-tool subsections inside that release when useful.
 
 ## Unreleased
 
+### owa-search (new)
+
+- One ranked search across Microsoft 365: `owa-search "<query>"` asks files,
+  mail, Teams messages, calendar events and connector content in one request
+  and prints one list, best match first. It uses Substrate Search, the
+  endpoint behind the office.com search box, with the token `owa-teams
+  search` already uses. `--source teams,mail,...` narrows it, `--top <n>`
+  sets the length, and `--source people` searches the directory.
+- A mail row's `id` works with `owa-mail show --id`.
+- The service can drop a source without failing the request. `owa-search`
+  prints what came back and names the missing source on stderr.
+
 ### owa-teams
 
 - New `search` command (alias `query`) finds chat and meeting-chat messages by
